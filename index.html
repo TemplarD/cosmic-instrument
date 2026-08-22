@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🎵 Космический инструмент</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; user-select:none; -webkit-user-select:none; }
+html, body { min-height:100%; background:#0b0e14; font-family:'Segoe UI',system-ui,sans-serif; touch-action:pan-y; }
+body { display:flex; justify-content:center; align-items:flex-start; padding:10px 0 40px; }
+#app { max-width:480px; width:100%; margin:0 10px; padding:16px 14px 24px; background:#1a1f2a; border-radius:28px; box-shadow:0 20px 40px rgba(0,0,0,.6); text-align:center; }
+h1 { font-size:1.5rem; font-weight:600; margin-bottom:10px; background:linear-gradient(135deg,#f7b733,#fc4a1a); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+.instrument-select { display:flex; flex-wrap:wrap; justify-content:center; gap:8px 6px; margin-bottom:12px; }
+.instrument-select label { background:#2a313f; padding:6px 12px; border-radius:40px; font-size:.8rem; font-weight:500; cursor:pointer; border:2px solid transparent; color:#aab; flex:1 0 auto; max-width:80px; text-align:center; }
+.instrument-select input { display:none; }
+.instrument-select input:checked + label { background:#3a445a; border-color:#f7b733; color:#fff; }
+#info { display:flex; justify-content:space-around; background:#12161e; border-radius:60px; padding:10px 12px; margin:8px 0 12px; font-size:.85rem; flex-wrap:wrap; }
+#info div { display:flex; flex-direction:column; align-items:center; padding:2px 6px; }
+#info span { font-weight:700; font-size:1.4rem; color:#f7b733; line-height:1.3; }
+#info .label { font-size:.6rem; text-transform:uppercase; color:#8892a8; letter-spacing:1px; }
+#modeToggle { background:#2a313f; border:2px solid #f7b733; border-radius:40px; padding:8px 16px; color:#f7b733; font-weight:700; font-size:.9rem; cursor:pointer; margin:4px auto 10px; display:inline-block; touch-action:manipulation; }
+#visualization { position:relative; width:100%; max-width:340px; aspect-ratio:1/1; margin:4px auto 12px; touch-action:none; }
+canvas { width:100% !important; height:100% !important; display:block; background:#12161e; border-radius:50%; box-shadow:0 0 40px rgba(0,0,0,.8), inset 0 0 30px rgba(0,0,0,.5); touch-action:none; }
+</style>
+</head>
+<body>
+<div id="app">
+<h1>🎵 Космический инструмент</h1>
+<div class="instrument-select" id="instrumentGroup">
+<label><input type="radio" name="instrument" value="piano" checked> 🎹 Пианино</label>
+<label><input type="radio" name="instrument" value="jazz"> 🎷 Джаз</label>
+<label><input type="radio" name="instrument" value="guitar"> 🎸 Гитара</label>
+<label><input type="radio" name="instrument" value="violin"> 🎻 Скрипка</label>
+<label><input type="radio" name="instrument" value="drums"> 🥁 Ударные</label>
+</div>
+<div id="info">
+<div><span class="label">Нота</span><span id="noteDisplay">A</span></div>
+<div><span class="label">Октава</span><span id="octaveDisplay">4</span></div>
+<div><span class="label">Темп</span><span id="tempoDisplay">●</span></div>
+<div><span class="label">Высота</span><span id="altDisplay">—</span></div>
+</div>
+<button id="modeToggle">Режим: Непрерывный</button>
+<div id="visualization"><canvas id="canvas" width="400" height="400"></canvas></div>
+<div class="action-row">
+<button id="recordBtn">⏺ Запись</button>
+<button id="gestureHelpBtn">❓ Справка</button>
+</div>
+<button id="startBtn">▶ Запустить</button>
+<div id="status">Нажмите «Запустить» и разрешите доступ к датчикам</div>
+<div id="sensorStatus">
+<span><span class="sensor-dot unknown" id="dotAlpha"></span> Компас</span>
+<span><span class="sensor-dot unknown" id="dotBeta"></span> Гироскоп</span>
+<span><span class="sensor-dot unknown" id="dotAccel"></span> Акселерометр</span>
+<span><span class="sensor-dot unknown" id="dotPress"></span> Барометр</span>
+</div>
+<div id="loopList"><h4>🔄 Петли (лупы)</h4><div id="loopItems"></div></div>
+<div class="footnote">Поворот → нота, наклон → октава, тряска → темп. Тап-удержание включает звук.</div>
+</div>
+
+<div id="helpModal">
+<div class="content">
+<h2>Управление и жесты</h2>
+<ul>
+<li><strong>Поворот телефона</strong> – выбор ноты (12 полутонов).</li>
+<li><strong>Наклон вперёд/назад</strong> – октава (2–6).</li>
+<li><strong>Тряска</strong> – темп: чем сильнее, тем чаще прерывания (стаккато).</li>
+<li><strong>Барометр</strong> – высота отображается с точностью до миллиметров.</li>
+<li><strong>Режим «По тапу»</strong> – звук идёт, пока палец на экране (удержание).</li>
+<li><strong>Запись петли</strong> – нажмите «Запись», играйте 8 сек, петля появится в списке.</li>
+<li><strong>Петли</strong> – запуск/остановка кнопкой, играют поверх основного звука.</li>
+</ul>
+<button class="close" id="helpClose">Закрыть</button>
+</div>
+</div>
+
+<style>
+#startBtn { background:linear-gradient(135deg,#f7b733,#fc4a1a); border:none; border-radius:60px; padding:14px 24px; font-size:1.2rem; font-weight:700; color:#fff; width:100%; max-width:200px; margin:6px auto 0; cursor:pointer; touch-action:manipulation; }
+.action-row { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin:8px 0; }
+.action-row button { background:#2a313f; border:none; border-radius:30px; padding:8px 16px; color:#fff; font-size:.8rem; cursor:pointer; touch-action:manipulation; }
+.action-row button.active { background:#f7b733; color:#1a1f2a; }
+#status { margin-top:10px; font-size:.8rem; color:#8892a8; min-height:1.5em; word-break:break-word; }
+#sensorStatus { display:flex; flex-wrap:wrap; justify-content:center; gap:8px 16px; margin:12px 0 6px; font-size:.7rem; color:#8892a8; }
+.sensor-dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; }
+.sensor-dot.on { background:#4caf50; box-shadow:0 0 8px #4caf50; }
+.sensor-dot.unknown { background:#ff9800; box-shadow:0 0 8px #ff9800; }
+#loopList { margin-top:16px; text-align:left; background:#12161e; border-radius:16px; padding:8px 12px; }
+#loopList h4 { color:#f7b733; font-size:.85rem; margin-bottom:6px; text-align:center; }
+.loop-item { display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-bottom:1px solid #2a313f; font-size:.75rem; color:#aab; }
+.loop-item button { background:#3a445a; border:none; border-radius:20px; padding:4px 12px; color:#fff; font-size:.7rem; cursor:pointer; }
+.loop-item button.active { background:#f7b733; color:#1a1f2a; }
+#helpModal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.8); justify-content:center; align-items:center; z-index:100; }
+#helpModal .content { background:#1a1f2a; padding:24px 20px; border-radius:28px; max-width:400px; width:90%; color:#e0e8f0; }
+#helpModal .content h2 { color:#f7b733; margin-bottom:12px; }
+#helpModal .content ul { list-style:none; padding:0; }
+#helpModal .content li { margin-bottom:8px; font-size:.85rem; line-height:1.4; }
+#helpModal .content .close { background:#fc4a1a; border:none; border-radius:40px; padding:10px 24px; color:#fff; font-weight:700; margin-top:16px; cursor:pointer; }
+.footnote { margin-top:8px; font-size:.65rem; color:#5a6478; }
+@media (max-width:420px){ h1{font-size:1.3rem;} .instrument-select label{font-size:.7rem;max-width:65px;} #info span{font-size:1.1rem;} #visualization{max-width:280px;} #startBtn{font-size:1rem;padding:12px 18px;} }
+</style>
+
+<script>
+(function(){
+"use strict";
+console.log('Init Cosmic Instrument');
+
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+const noteSpan=document.getElementById('noteDisplay');
+const octaveSpan=document.getElementById('octaveDisplay');
+const tempoSpan=document.getElementById('tempoDisplay');
+const altSpan=document.getElementById('altDisplay');
+const statusDiv=document.getElementById('status');
+const startBtn=document.getElementById('startBtn');
+const modeToggle=document.getElementById('modeToggle');
+const recordBtn=document.getElementById('recordBtn');
+const loopItemsDiv=document.getElementById('loopItems');
+const helpBtn=document.getElementById('gestureHelpBtn');
+const helpModal=document.getElementById('helpModal');
+const helpClose=document.getElementById('helpClose');
+const instrumentRadios=document.querySelectorAll('input[name="instrument"]');
+const dotAlpha=document.getElementById('dotAlpha');
+const dotBeta=document.getElementById('dotBeta');
+const dotAccel=document.getElementById('dotAccel');
+const dotPress=document.getElementById('dotPress');
+
+let audioCtx=null, soundEngine=null, isStarted=false;
+let isContinuousMode=true, isTouchMode=false;
+let currentNote=69, currentOctave=4, currentTempo=0.5, currentAltitude=0;
+let initialPressure=null, currentFilterFreq=1000, currentGain=0.7;
+let sensorAlpha=false, sensorBeta=false, sensorAccel=false, sensorPress=false;
+let lastAccel={x:0,y:0,z:0}, gestureBuffer=[], instrumentIndex=0;
+const instrumentList=['piano','jazz','guitar','violin','drums'];
+let loops=[], isRecording=false, recordingStartTime=0, recordedNotes=[];
+let orientationAttached=false, motionAttached=false;
+let currentInstrument='piano';
+
+class SoundEngine {
+  constructor(ctx){
+    this.ctx=ctx; this.instrument='piano';
+    this.osc=null; this.gain=null; this.filter=null; this.vibrato=null; this.vibratoGain=null;
+    this.isPlaying=false; this.freq=440; this.cutoff=1000;
+    this.interruptTimer=null; this.interruptInterval=2.0;
+  }
+  setInstrument(t){ this.instrument=t; if(this.isPlaying){ this.restart(); } }
+  setTempo(t){ this.interruptInterval=2.0-Math.min(1,Math.max(0,t))*1.95; if(this.interruptInterval<0.05)this.interruptInterval=0.05; if(this.isPlaying)this.scheduleInterrupts(); }
+  start(){
+    if(this.isPlaying) return;
+    try{
+      const ctx=this.ctx, now=ctx.currentTime;
+      this.gain=ctx.createGain();
+      this.gain.gain.setValueAtTime(0.001,now);
+      this.gain.gain.exponentialRampToValueAtTime(currentGain*0.8, now+0.02);
+      this.gain.connect(ctx.destination);
+      this.osc=ctx.createOscillator();
+      this.osc.frequency.value=this.freq;
+      this.osc.type=this.getWaveform();
+      this.osc.start(now);
+      if(this.instrument==='violin'||this.instrument==='guitar'){
+        this.filter=ctx.createBiquadFilter(); this.filter.type='lowpass';
+        this.filter.frequency.value=this.cutoff; this.filter.Q.value=1.0;
+        this.osc.connect(this.filter); this.filter.connect(this.gain);
+      } else { this.osc.connect(this.gain); }
+      if(this.instrument==='violin'){
+        this.vibrato=ctx.createOscillator(); this.vibrato.frequency.value=5.5; this.vibrato.type='sine';
+        this.vibratoGain=ctx.createGain(); this.vibratoGain.gain.value=6;
+        this.vibrato.connect(this.vibratoGain); this.vibratoGain.connect(this.osc.frequency);
+        this.vibrato.start(now); this.addBowNoise(0.08);
+      }
+      this.isPlaying=true; this.scheduleInterrupts();
+    }catch(e){ console.error('start',e); statusDiv.textContent='Ошибка звука: '+e.message; }
+  }
+  stop(){
+    if(!this.isPlaying) return;
+    try{
+      const now=this.ctx.currentTime;
+      if(this.gain){
+        this.gain.gain.cancelScheduledValues(now);
+        this.gain.gain.setValueAtTime(this.gain.gain.value,now);
+        this.gain.gain.exponentialRampToValueAtTime(0.001,now+0.03);
+        setTimeout(()=>{ try{ if(this.gain){this.gain.disconnect();this.gain=null;} if(this.osc){this.osc.stop();this.osc=null;} if(this.vibrato){this.vibrato.stop();this.vibrato=null;this.vibratoGain=null;} this.isPlaying=false; }catch(e){} },50);
+      }
+      clearTimeout(this.interruptTimer);
+    }catch(e){}
+  }
+  restart(){ this.stop(); if(isContinuousMode||isTouchMode) this.start(); }
+  updateParams(freq,cutoff,gain){
+    this.freq=freq; this.cutoff=cutoff||1000; currentGain=gain||0.7;
+    if(this.isPlaying){ try{
+      const now=this.ctx.currentTime;
+      if(this.osc) this.osc.frequency.setTargetAtTime(freq,now,0.02);
+      if(this.filter) this.filter.frequency.setTargetAtTime(cutoff||1000,now,0.02);
+      if(this.gain) this.gain.gain.setTargetAtTime(0.3+currentGain*0.5,now,0.02);
+    }catch(e){} }
+  }
+  scheduleInterrupts(){
+    if(this.interruptTimer) clearTimeout(this.interruptTimer);
+    if(!this.isPlaying) return;
+    if(this.interruptInterval>0.8){ this.interruptTimer=setTimeout(()=>this.scheduleInterrupts(),100); return; }
+    try{
+      const now=this.ctx.currentTime;
+      if(this.gain){
+        this.gain.gain.setTargetAtTime(0.001,now,0.01);
+        setTimeout(()=>{ if(this.gain&&this.isPlaying) this.gain.gain.setTargetAtTime(0.3+currentGain*0.5,this.ctx.currentTime,0.01); },50);
+      }
+      this.interruptTimer=setTimeout(()=>this.scheduleInterrupts(), this.interruptInterval*1000);
+    }catch(e){}
+  }
+  getWaveform(){ return ({piano:'sine',jazz:'square',guitar:'sawtooth',violin:'sawtooth'})[this.instrument]||'sine'; }
+  addBowNoise(vol){
+    try{
+      const ctx=this.ctx, now=ctx.currentTime, n=Math.floor(ctx.sampleRate*0.1);
+      const buf=ctx.createBuffer(1,n,ctx.sampleRate), d=buf.getChannelData(0);
+      for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*Math.exp(-i/(ctx.sampleRate*0.03));
+      const noise=ctx.createBufferSource(); noise.buffer=buf;
+      const g=ctx.createGain(); g.gain.setValueAtTime(vol*0.5,now); g.gain.exponentialRampToValueAtTime(0.001,now+0.15);
+      const f=ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=2000; f.Q.value=0.5;
+      noise.connect(f); f.connect(g); g.connect(ctx.destination); noise.start(now); noise.stop(now+0.2);
+    }catch(e){}
+  }
+  playKick(vol){
+    try{
+      const ctx=this.ctx,now=ctx.currentTime;
+      const o1=ctx.createOscillator(),g1=ctx.createGain();
+      o1.type='sine'; o1.frequency.setValueAtTime(150,now); o1.frequency.exponentialRampToValueAtTime(30,now+0.15);
+      g1.gain.setValueAtTime(vol*1.0,now); g1.gain.exponentialRampToValueAtTime(0.001,now+0.2);
+      o1.connect(g1); g1.connect(ctx.destination); o1.start(now); o1.stop(now+0.22);
+      const o2=ctx.createOscillator(),g2=ctx.createGain();
+      o2.type='sine'; o2.frequency.setValueAtTime(80,now); o2.frequency.exponentialRampToValueAtTime(40,now+0.1);
+      g2.gain.setValueAtTime(vol*0.6,now); g2.gain.exponentialRampToValueAtTime(0.001,now+0.15);
+      o2.connect(g2); g2.connect(ctx.destination); o2.start(now); o2.stop(now+0.17);
+    }catch(e){}
+  }
+  playSnare(vol){
+    try{
+      const ctx=this.ctx,now=ctx.currentTime,n=Math.floor(ctx.sampleRate*0.15);
+      const buf=ctx.createBuffer(1,n,ctx.sampleRate),d=buf.getChannelData(0);
+      for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*Math.exp(-i/(ctx.sampleRate*0.04));
+      const noise=ctx.createBufferSource(); noise.buffer=buf;
+      const g=ctx.createGain(); g.gain.setValueAtTime(vol*1.0,now); g.gain.exponentialRampToValueAtTime(0.001,now+0.15);
+      const f=ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=180; f.Q.value=0.6;
+      noise.connect(f); f.connect(g); g.connect(ctx.destination); noise.start(now); noise.stop(now+0.18);
+      const o=ctx.createOscillator(),og=ctx.createGain();
+      o.type='triangle'; o.frequency.setValueAtTime(120,now); o.frequency.exponentialRampToValueAtTime(100,now+0.1);
+      og.gain.setValueAtTime(vol*0.4,now); og.gain.exponentialRampToValueAtTime(0.001,now+0.12);
+      o.connect(og); og.connect(ctx.destination); o.start(now); o.stop(now+0.14);
+    }catch(e){}
+  }
+  playTom(vol){
+    try{
+      const ctx=this.ctx,now=ctx.currentTime;
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.type='triangle'; o.frequency.setValueAtTime(100,now); o.frequency.exponentialRampToValueAtTime(50,now+0.12);
+      g.gain.setValueAtTime(vol*1.0,now); g.gain.exponentialRampToValueAtTime(0.001,now+0.15);
+      o.connect(g); g.connect(ctx.destination); o.start(now); o.stop(now+0.17);
+    }catch(e){}
+  }
+  playHat(vol){
+    try{
+      const ctx=this.ctx,now=ctx.currentTime,n=Math.floor(ctx.sampleRate*0.07);
+      const buf=ctx.createBuffer(1,n,ctx.sampleRate),d=buf.getChannelData(0);
+      for(let i=0;i<n;i++) d[i]=Math.random()*2-1;
+      const noise=ctx.createBufferSource(); noise.buffer=buf;
+      const g=ctx.createGain(); g.gain.setValueAtTime(vol*0.7,now); g.gain.exponentialRampToValueAtTime(0.001,now+0.07);
+      const f=ctx.createBiquadFilter(); f.type='highpass'; f.frequency.value=6000;
+      noise.connect(f); f.connect(g); g.connect(ctx.destination); noise.start(now); noise.stop(now+0.09);
+    }catch(e){}
+  }
+}
+const NOTE_NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+
+
+function updateUI(ni,oct,t,alt){
+  noteSpan.textContent=(NOTE_NAMES[ni]!==undefined)?NOTE_NAMES[ni]:'A';
+  octaveSpan.textContent=(oct!==undefined)?oct:'4';
+  let d=''; if(t<0.2)d='●'; else if(t<0.4)d='●●'; else if(t<0.6)d='●●●'; else if(t<0.8)d='●●●●'; else d='●●●●●';
+  tempoSpan.textContent=d;
+  altSpan.textContent=(alt!==undefined&&!isNaN(alt))?alt.toFixed(3)+' м':'—';
+  drawVisualization(ni,oct,t);
+}
+function drawVisualization(ni,oct,t){
+  const w=canvas.width,h=canvas.height; ctx.clearRect(0,0,w,h);
+  const cx=w/2,cy=h/2,radius=Math.min(w,h)*0.42;
+  const grad=ctx.createRadialGradient(cx,cy,0,cx,cy,radius);
+  grad.addColorStop(0,'#1e2636'); grad.addColorStop(1,'#0b0e14');
+  ctx.beginPath(); ctx.arc(cx,cy,radius,0,2*Math.PI); ctx.fillStyle=grad; ctx.fill();
+  ctx.strokeStyle='#2a3347'; ctx.lineWidth=2; ctx.stroke();
+  for(let i=0;i<12;i++){
+    let ang=(i/12)*2*Math.PI-Math.PI/2;
+    let x=cx+radius*0.85*Math.cos(ang), y=cy+radius*0.85*Math.sin(ang);
+    ctx.beginPath(); ctx.arc(x,y,4,0,2*Math.PI);
+    ctx.fillStyle=(i===ni)?'#f7b733':'#3d4a62'; ctx.fill();
+    if(i===ni){ ctx.shadowColor='#f7b733'; ctx.shadowBlur=20; ctx.fill(); ctx.shadowBlur=0; }
+    if(i%2===0||i===5||i===11){
+      let lr=radius*0.75, lx=cx+lr*Math.cos(ang), ly=cy+lr*Math.sin(ang);
+      ctx.fillStyle='#5a6a82'; ctx.font='10px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(NOTE_NAMES[i],lx,ly);
+    }
+  }
+  for(let o=2;o<=6;o++){
+    let r=radius*(0.2+(o-2)*0.15);
+    ctx.beginPath(); ctx.arc(cx,cy,r,0,2*Math.PI);
+    ctx.strokeStyle=(o===oct)?'rgba(247,183,51,.5)':'rgba(60,80,110,.2)';
+    ctx.lineWidth=(o===oct)?3:1; ctx.stroke();
+    if(o===oct){ ctx.shadowColor='#f7b733'; ctx.shadowBlur=15; ctx.stroke(); ctx.shadowBlur=0; }
+  }
+  let count=Math.floor(3+t*7);
+  for(let i=0;i<count;i++){
+    let ang=(i/count)*2*Math.PI-Math.PI/2, r=radius*(0.6+0.25*Math.sin(i*1.5));
+    let x=cx+r*Math.cos(ang), y=cy+r*Math.sin(ang);
+    ctx.beginPath(); ctx.arc(x,y,3+t*4,0,2*Math.PI);
+    ctx.fillStyle='rgba(107,199,247,'+(0.3+t*0.5)+')'; ctx.fill();
+  }
+  ctx.beginPath(); ctx.arc(cx,cy,12,0,2*Math.PI); ctx.fillStyle='#f7b733'; ctx.shadowColor='#f7b733'; ctx.shadowBlur=30; ctx.fill(); ctx.shadowBlur=0;
+  ctx.fillStyle='#fff'; ctx.font='bold 28px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(NOTE_NAMES[ni]||'A',cx,cy-2);
+}
+function updateSensorDots(){
+  dotAlpha.className='sensor-dot '+(sensorAlpha?'on':'unknown');
+  dotBeta.className='sensor-dot '+(sensorBeta?'on':'unknown');
+  dotAccel.className='sensor-dot '+(sensorAccel?'on':'unknown');
+  dotPress.className='sensor-dot '+(sensorPress?'on':'unknown');
+}
+function handleOrientation(e){
+  if(!isStarted) return;
+  let a=e.alpha, b=e.beta;
+  if(a!=null) sensorAlpha=true; if(b!=null) sensorBeta=true; updateSensorDots();
+  if(a==null||b==null) return;
+  if(b>90) b=180-b; if(b<-90) b=-180-b; if(a==null) a=0;
+  if(currentInstrument==='drums') return;
+  let r=getNoteAndOctave(a,b);
+  let cutoff=400+(r.octave-2)*600;
+  currentNote=r.midi; currentOctave=r.octave; currentFilterFreq=cutoff;
+  updateUI(r.noteIndex,r.octave,currentTempo,currentAltitude);
+  if(soundEngine&&currentInstrument!=='drums'){
+    if(isContinuousMode||isTouchMode){ if(!soundEngine.isPlaying) soundEngine.start(); soundEngine.updateParams(r.freq,cutoff,currentGain); }
+    else if(soundEngine.isPlaying) soundEngine.stop();
+  }
+  if(isRecording&&soundEngine&&soundEngine.isPlaying){ recordedNotes.push({midi:r.midi,time:audioCtx.currentTime-recordingStartTime}); }
+}
+function handleMotion(e){
+  if(!isStarted) return;
+  const acc=e.accelerationIncludingGravity;
+  if(!acc){ sensorAccel=false; updateSensorDots(); return; }
+  sensorAccel=true; updateSensorDots();
+  let x=acc.x||0,y=acc.y||0,z=acc.z||0;
+  let mag=Math.sqrt(x*x+y*y+z*z)-9.8;
+  let am=Math.min(1,Math.abs(mag)/15);
+  if(am>0.05) currentTempo=Math.min(1,currentTempo+(am-currentTempo)*0.3); else currentTempo=Math.max(0,currentTempo-0.02);
+  if(soundEngine&&currentInstrument!=='drums') soundEngine.setTempo(currentTempo);
+  updateUI(currentNote%12,currentOctave,currentTempo,currentAltitude);
+  let dx=x-lastAccel.x, dy=y-lastAccel.y, speed=Math.sqrt(dx*dx+dy*dy);
+  if(speed>2){ gestureBuffer.push({x,y}); if(gestureBuffer.length>20) gestureBuffer.shift();
+    if(gestureBuffer.length>10){ let sx=0,sy=0; for(let i=1;i<gestureBuffer.length;i++){ sx+=gestureBuffer[i].x-gestureBuffer[i-1].x; sy+=gestureBuffer[i].y-gestureBuffer[i-1].y; }
+      if(Math.abs(sx)>15&&Math.abs(sy)>15){ instrumentIndex=(instrumentIndex+1)%instrumentList.length; let ni=instrumentList[instrumentIndex];
+        document.querySelector('input[name="instrument"][value="'+ni+'"]').checked=true; currentInstrument=ni;
+        if(soundEngine) soundEngine.setInstrument(ni); gestureBuffer=[]; statusDiv.textContent='Инструмент: '+ni; } } }
+  lastAccel.x=x; lastAccel.y=y; lastAccel.z=z;
+  if(currentInstrument==='drums'){
+    let d2x=x-lastAccel.x,d2y=y-lastAccel.y,d2z=z-lastAccel.z, thr=3.5;
+    let vol=Math.min(1,Math.max(Math.abs(d2x),Math.abs(d2y),Math.abs(d2z))/12);
+    if(Math.abs(d2x)>thr||Math.abs(d2y)>thr||Math.abs(d2z)>thr){
+      if(Math.abs(d2x)>=Math.abs(d2y)&&Math.abs(d2x)>=Math.abs(d2z)) soundEngine.playKick(vol);
+      else if(Math.abs(d2y)>=Math.abs(d2x)&&Math.abs(d2y)>=Math.abs(d2z)) soundEngine.playSnare(vol);
+      else (Math.random()>0.5?soundEngine.playHat(vol):soundEngine.playTom(vol));
+      noteSpan.textContent='🥁'; octaveSpan.textContent='—'; tempoSpan.textContent='💥'; drawVisualization(0,0,currentTempo);
+    }
+  }
+}
+function initBarometer(){
+  if(!('PressureSensor' in window)){ console.warn('Барометр недоступен'); return; }
+  try{
+    const p=new PressureSensor({frequency:30});
+    p.addEventListener('reading',()=>{ sensorPress=true; let pr=p.pressure;
+      if(initialPressure===null) initialPressure=pr;
+      if(initialPressure!==null){ let ratio=pr/initialPressure; currentAltitude=(1-Math.pow(ratio,0.1903))*44330; updateUI(currentNote%12,currentOctave,currentTempo,currentAltitude); }
+      updateSensorDots();
+    });
+    p.start();
+  }catch(e){ console.warn('Барометр ошибка',e); }
+}
+function startRecording(){
+  if(isRecording) return; isRecording=true; recordedNotes=[]; recordingStartTime=audioCtx.currentTime;
+  recordBtn.textContent='⏹ Остановить'; recordBtn.classList.add('active'); statusDiv.textContent='Запись... 8 секунд';
+  setTimeout(()=>{ if(isRecording) stopRecording(); },8000);
+}
+function stopRecording(){
+  if(!isRecording) return; isRecording=false; recordBtn.textContent='⏺ Запись'; recordBtn.classList.remove('active');
+  statusDiv.textContent='Запись остановлена';
+  if(recordedNotes.length>0){ loops.push({id:Date.now(),notes:recordedNotes.slice(),isPlaying:false,source:null}); recordedNotes=[]; renderLoops(); }
+}
+function renderLoops(){
+  loopItemsDiv.innerHTML='';
+  if(loops.length===0){ loopItemsDiv.innerHTML='<div style="text-align:center;color:#5a6478;font-size:.7rem;padding:8px;">Нет записанных петель</div>'; return; }
+  loops.forEach((lp,idx)=>{
+    let div=document.createElement('div'); div.className='loop-item';
+    let lab=document.createElement('span'); lab.textContent='Петля '+(idx+1)+' ('+lp.notes.length+' нот)';
+    let btn=document.createElement('button'); btn.textContent=lp.isPlaying?'⏹ Стоп':'▶ Пуск'; if(lp.isPlaying) btn.classList.add('active');
+    btn.addEventListener('click',(e)=>{ e.stopPropagation(); toggleLoop(idx); });
+    div.appendChild(lab); div.appendChild(btn); loopItemsDiv.appendChild(div);
+  });
+}
+function toggleLoop(idx){
+  let lp=loops[idx];
+  if(lp.isPlaying){ if(lp.source){ try{lp.source.stop();}catch(e){} lp.source=null; } lp.isPlaying=false; statusDiv.textContent='Петля остановлена'; }
+  else {
+    if(!audioCtx) return; let now=audioCtx.currentTime, notes=lp.notes; if(!notes.length) return;
+    let total=notes.length*0.4+0.5;
+    let buf=audioCtx.createBuffer(1, Math.floor(audioCtx.sampleRate*total), audioCtx.sampleRate);
+    let data=buf.getChannelData(0), sr=audioCtx.sampleRate;
+    notes.forEach((nt,i)=>{ let st=i*0.4*sr, freq=440*Math.pow(2,(nt.midi-69)/12), amp=0.4, dur=Math.floor(0.3*sr);
+      for(let s=0;s<dur&&st+s<data.length;s++){ let tt=s/sr; data[st+s]+=Math.sin(2*Math.PI*freq*tt)*amp*Math.exp(-tt*3); } });
+    let src=audioCtx.createBufferSource(); src.buffer=buf; src.loop=true;
+    let g=audioCtx.createGain(); g.gain.value=0.3; src.connect(g); g.connect(audioCtx.destination); src.start(now);
+    lp.source=src; lp.isPlaying=true; statusDiv.textContent='Петля играет';
+  }
+  renderLoops();
+}
+function toggleMode(){
+  isContinuousMode=!isContinuousMode;
+  modeToggle.textContent='Режим: '+(isContinuousMode?'Непрерывный':'По тапу');
+  if(isContinuousMode){ if(soundEngine&&currentInstrument!=='drums'){ soundEngine.start(); soundEngine.updateParams(440*Math.pow(2,(currentNote-69)/12),currentFilterFreq,currentGain); } isTouchMode=false; }
+  else { if(soundEngine) soundEngine.stop(); isTouchMode=false; statusDiv.textContent='Касайтесь экрана, чтобы играть (удержание)'; }
+}
+function onPointerDown(e){
+  if(!isStarted||isContinuousMode||currentInstrument==='drums') return;
+  e.preventDefault();
+  isTouchMode=true; if(soundEngine){ soundEngine.start(); soundEngine.updateParams(440*Math.pow(2,(currentNote-69)/12),currentFilterFreq,currentGain); }
+  statusDiv.textContent='Звук включён (удержание)';
+}
+function onPointerUp(){
+  if(!isStarted||isContinuousMode||currentInstrument==='drums') return;
+  isTouchMode=false; if(soundEngine) soundEngine.stop(); statusDiv.textContent='Звук выключен';
+}
+async function startApp(){
+  console.log('startApp');
+  if(isStarted){
+    window.removeEventListener('deviceorientation',handleOrientation);
+    window.removeEventListener('devicemotion',handleMotion);
+    orientationAttached=false; motionAttached=false;
+    if(soundEngine) soundEngine.stop();
+    isStarted=false; startBtn.textContent='▶ Запустить'; startBtn.style.background='';
+    statusDiv.textContent='Перезапуск...'; await new Promise(r=>setTimeout(r,100)); return startApp();
+  }
+  if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
+    try{ const perm=await DeviceOrientationEvent.requestPermission(); if(perm!=='granted'){ statusDiv.textContent='Доступ к датчикам отклонён'; return; } }
+    catch(e){ console.warn('perm',e); }
+  }
+  if(!audioCtx){ try{ audioCtx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ statusDiv.textContent='Web Audio не поддерживается'; return; } }
+  if(audioCtx.state==='suspended'){ try{ await audioCtx.resume(); }catch(e){} }
+  soundEngine=new SoundEngine(audioCtx); soundEngine.setInstrument(currentInstrument);
+  initBarometer();
+  if(!orientationAttached){ window.addEventListener('deviceorientation',handleOrientation); orientationAttached=true; }
+  if(!motionAttached){ window.addEventListener('devicemotion',handleMotion); motionAttached=true; }
+  canvas.addEventListener('pointerdown',onPointerDown);
+  canvas.addEventListener('pointerup',onPointerUp);
+  canvas.addEventListener('pointerleave',onPointerUp);
+  canvas.addEventListener('pointercancel',onPointerUp);
+  isStarted=true; startBtn.textContent='🔊 Активен'; startBtn.style.background='linear-gradient(135deg,#43b47a,#2a7a5a)';
+  statusDiv.textContent='Датчики активны!';
+  if(isContinuousMode&&currentInstrument!=='drums'){ soundEngine.start(); soundEngine.updateParams(440*Math.pow(2,(currentNote-69)/12),currentFilterFreq,currentGain); }
+  sensorAlpha=sensorBeta=sensorAccel=sensorPress=false; updateSensorDots();
+  setTimeout(()=>{ if(isStarted){ if(!sensorAlpha&&!sensorBeta) statusDiv.textContent='Датчики ориентации не отвечают. Проверьте разрешения.'; else statusDiv.textContent='Все датчики работают!'; } },3000);
+}
+// Исправленная версия getNoteAndOctave (перекрывает объявление выше)
+function getNoteAndOctave(a,b){
+  let ni=Math.round(((a%360)/360)*12)%12; if(ni<0) ni+=12;
+  let cb=Math.max(-90,Math.min(90,b));
+  let oct=Math.round(((cb+90)/180)*4)+2; oct=Math.max(2,Math.min(6,oct));
+  let midi=60+(oct-4)*12+ni; let freq=440*Math.pow(2,(midi-69)/12);
+  return {noteIndex:ni,octave:oct,midi:midi,freq:freq};
+}
+
+startBtn.addEventListener('click',startApp);
+modeToggle.addEventListener('click',toggleMode);
+recordBtn.addEventListener('click',()=>{ if(!isStarted) return; if(isRecording) stopRecording(); else startRecording(); });
+helpBtn.addEventListener('click',()=>{ helpModal.style.display='flex'; });
+helpClose.addEventListener('click',()=>{ helpModal.style.display='none'; });
+helpModal.addEventListener('click',(e)=>{ if(e.target===helpModal) helpModal.style.display='none'; });
+instrumentRadios.forEach(r=>{ r.addEventListener('change',function(){ if(this.checked){ currentInstrument=this.value; if(soundEngine){ soundEngine.setInstrument(currentInstrument);
+  if(currentInstrument==='drums'){ soundEngine.stop(); noteSpan.textContent='🥁'; octaveSpan.textContent='—'; tempoSpan.textContent='💥'; drawVisualization(0,0,currentTempo); }
+  else { if(isContinuousMode||isTouchMode){ soundEngine.start(); soundEngine.updateParams(440*Math.pow(2,(currentNote-69)/12),currentFilterFreq,currentGain); } } } } }); });
+
+drawVisualization(0,4,0.5); updateUI(0,4,0.5,0);
+console.log('Готово. Кнопка Запустить должна работать.');
+})();
+</script>
+</body>
+</html>
